@@ -1,0 +1,750 @@
+openapi: 3.0.0
+info:
+  title: Asesorías API
+  description: API para gestionar el sistema de asesorías universitarias
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor local
+
+  - url: 
+    description: Servidor en producción (Render)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Users
+    description: Rutas de usuarios
+  - name: Entities
+    description: Rutas para gestionar entidades externas
+  - name: Projects
+    description: Rutas para gestionar proyectos
+
+paths:
+
+  /user/register:
+    post:
+      summary: Crear un nuevo usuario (según modelo User)
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - codigo
+                - tipo_documento
+                - dni
+                - name
+                - firstName
+                - firstLastName
+                - celular
+                - email
+                - password
+                - role
+              properties:
+                codigo:
+                  type: string
+                  example: "1151766"
+                tipo_documento:
+                  type: string
+                  description: "Tipo de documento (CC, TI, CE, PA, etc.)"
+                  example: "CC"
+                dni:
+                  type: string
+                  example: "12345678"
+                firstName:
+                  type: string
+                  example: "Anderson"
+                secondName:
+                  type: string
+                  example: "Eduardo"
+                firstLastName:
+                  type: string
+                  example: "Ochoa"
+                secondLastName:
+                  type: string
+                  example: "Peñaranda"
+                celular:
+                  type: string
+                  example: "3000000000"
+                email:
+                  type: string
+                  format: email
+                  example: "andersoneduardoop@ufps.edu.co"
+                dateofBirth:
+                  type: string
+                  format: date
+                  example: "1995-02-19"
+                password:
+                  type: string
+                  format: password
+                role:
+                  type: string
+                  enum: ["formulador", "fries", "vicerrectoria", "docente", "estudiante"]
+                  example: "formulador"
+      responses:
+        "201":
+          description: Usuario registrado con éxito
+        "400":
+          description: Datos inválidos
+        "500":
+          description: Error interno del servidor
+  /user/login:
+    post:
+      summary: Iniciar sesión
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              email: "andersoneduardoop@ufps.edu.co"
+              password: "string"
+      responses:
+        "200":
+          description: Inicio de sesión exitoso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    example: "eyJhbGciOiJIUzI1NiIsIn..."
+        "400":
+          description: Credenciales inválidas
+        "500":
+          description: Error interno del servidor
+  /user/:
+    get:
+      summary: Obtener información del usuario autenticado
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Información del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "401":
+          description: No autorizado
+  /user/{id}:
+    get:
+      summary: Obtener información de un usuario por ID
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Información del usuario
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        "404":
+          description: Usuario no encontrado
+  /faculty:
+    post:
+      summary: Crear una facultad
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  example: "FAC001"
+                name:
+                  type: string
+                  example: "Facultad de Ingeniería"
+                description:
+                  type: string
+                  example: "Descripción de la facultad"
+      responses:
+        "201":
+          description: Facultad creada
+        "400":
+          description: Datos inválidos
+        "401":
+          description: No autorizado
+        "500":
+          description: Error interno
+    get:
+      summary: Listar todas las facultades
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Lista de facultades
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Faculty'
+        "401":
+          description: No autorizado
+  /faculty/{id}:
+    get:
+      summary: Obtener facultad por ID
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Facultad encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Faculty'
+        "404":
+          description: No encontrada
+    post:
+      summary: Actualizar facultad por ID
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+      responses:
+        "200":
+          description: Facultad actualizada
+        "400":
+          description: Datos inválidos
+  /faculty/toggle/{id}:
+    post:
+      summary: Habilitar/deshabilitar facultad
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active:
+                  type: boolean
+      responses:
+        "200":
+          description: Facultad actualizada
+  /faculty/{id}:
+    delete:
+      summary: Eliminar facultad
+      tags:
+        - Faculties
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Facultad eliminada
+
+  /entity:
+    post:
+      summary: Crear una nueva entidad
+      tags:
+        - Entities
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - nit
+                - typeEntity
+              properties:
+                name:
+                  type: string
+                  example: "Fundación Educación"
+                nit:
+                  type: string
+                  example: "900123456-7"
+                typeEntity:
+                  type: string
+                  enum: ["pública","privada","mixta","internacional","comunitaria","institucional"]
+      responses:
+        "201":
+          description: Entidad creada
+        "400":
+          description: Datos inválidos
+        "401":
+          description: No autorizado
+        "500":
+          description: Error interno del servidor
+    get:
+      summary: Listar todas las entidades
+      tags:
+        - Entities
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Lista de entidades
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Entity'
+        "401":
+          description: No autorizado
+
+  /entity/{id}:
+    get:
+      summary: Obtener entidad por ID
+      tags:
+        - Entities
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Entidad encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entity'
+        "404":
+          description: No encontrada
+    put:
+      summary: Actualizar entidad por ID
+      tags:
+        - Entities
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                nit:
+                  type: string
+                type:
+                  type: string
+                sector:
+                  type: string
+                representative:
+                  type: string
+                contactEmail:
+                  type: string
+                contactPhone:
+                  type: string
+                address:
+                  type: string
+                city:
+                  type: string
+                country:
+                  type: string
+                website:
+                  type: string
+      responses:
+        "200":
+          description: Entidad actualizada
+        "400":
+          description: Datos inválidos
+    delete:
+      summary: Eliminar entidad
+      tags:
+        - Entities
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Entidad eliminada
+
+  /project:
+    post:
+      summary: Crear un nuevo proyecto
+      tags:
+        - Projects
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  example: "PROY001"
+                title:
+                  type: string
+                  example: "Proyecto de Extensión Social"
+                typeProject:
+                  type: string
+                  example: "Remunerado"
+                totalValue:
+                  type: number
+                  example : 5000000
+                year:
+                  type: integer
+                  example: 2024
+                semester:
+                  type: string
+                  enum: ["primero", "segundo"]
+                  example: "primero"
+                faculty:
+                  type: string
+                  example: "68f589ad99c5147d131c3081"
+                academicUnit:
+                  type: string
+                  example: "Departamento de Ingeniería de Sistemas"
+                startDate:
+                  type: string
+                  format: date
+                  example: "2024-03-01"
+                endDate:
+                  type: string
+                  format: date
+                  example: "2024-12-15"
+                status:
+                  type: string
+                  enum: ["en_formulacion", "en_revision", "aprobado", "rechazado"]
+                  example: "en_formulacion"
+                description:
+                  type: string
+                  example: "Descripción detallada del proyecto"
+      responses:
+        "201":
+          description: Proyecto creado
+        "400":
+          description: Datos inválidos
+        "401":
+          description: No autorizado
+        "500":
+          description: Error interno del servidor
+    get:
+      summary: Listar todos los proyectos
+      tags:
+        - Projects
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Lista de proyectos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Project'
+
+  /project/{id}:
+    get:
+      summary: Obtener proyecto por ID
+      tags:
+        - Projects
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Proyecto encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        "404":
+          description: No encontrado
+    put:
+      summary: Actualizar proyecto por ID
+      tags:
+        - Projects
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Project'
+      responses:
+        "200":
+          description: Proyecto actualizado
+        "400":
+          description: Datos inválidos
+    delete:
+      summary: Eliminar proyecto
+      tags:
+        - Projects
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Proyecto eliminado
+  /project-entity:
+    post:
+      summary: Vincular una entidad a un proyecto
+      tags:
+        - Project Entities
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, entityId]
+              properties:
+                projectId:
+                  type: string
+                  example: "671fc90d7d4b6a00123a4567"
+                entityId:
+                  type: string
+                  example: "671fc92e7d4b6a00123a4568"
+                aporteEspecie:
+                  type: number
+                  example: 9000000
+                aporteEfectivo:
+                  type: number
+                  example: 46000000
+      responses:
+        "201":
+          description: Entidad vinculada al proyecto
+        "400":
+          description: Datos inválidos
+        "401":
+          description: No autorizado
+
+    get:
+      summary: Listar entidades vinculadas a un proyecto
+      tags:
+        - Project Entities
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lista de entidades vinculadas
+        "400":
+          description: Error de solicitud
+
+    put:
+      summary: Actualizar los aportes de una entidad vinculada
+      tags:
+        - Project Entities
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                aporteEspecie:
+                  type: number
+                aporteEfectivo:
+                  type: number
+      responses:
+        "200":
+          description: Aportes actualizados
+
+    delete:
+      summary: Eliminar una entidad vinculada del proyecto
+      tags:
+        - Project Entities
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Entidad desvinculada correctamente
+  
+components:
+  schemas:
+    Faculty:
+      type: object
+      properties:
+        _id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Entity:
+      type: object
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+        nit:
+          type: string
+        type:
+          type: string
+          enum:
+            - "pública"
+            - "privada"
+            - "mixta"
+            - "internacional"
+            - "comunitaria"
+            - "institucional"
+        sector:
+          type: string
+          enum:
+            - "educación"
+            - "salud"
+            - "tecnología"
+            - "cultural"
+            - "ambiental"
+            - "agropecuario"
+            - "turismo"
+            - "otro"
+        representative:
+          type: string
+        contactEmail:
+          type: string
+          format: email
+        contactPhone:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+        website:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
