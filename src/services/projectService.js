@@ -3,6 +3,8 @@ const ProjectEntity = require("../models/ProjectEntity");
 const Entity = require("../models/Entity");
 const Comment = require("../models/Comment");
 const { errorsConstants } = require("../constants/errors.constant");
+const cloudinary = require("../config/cloudinary");
+const path = require("path");
 
 /** 🧩 Crear proyecto con entidades vinculadas */
 
@@ -126,10 +128,26 @@ exports.getProjectsByStatus = async (status) => {
 
 /** 🔍 Obtener un proyecto por ID */
 exports.getProjectById = async (id) => {  
-  return await Project.findById(id).populate({
+  return await Project.findById(id)
+  .populate({
     path: "faculty",
     model: "Faculty",
     select: "name code",
+  })
+  .populate({
+    path: "director",
+    model: "User",
+    select: "firstName firstLastName academic_program email",
+  })
+  .populate({
+    path: "coauthors",
+    model: "User",
+    select: "firstName firstLastName academic_program email",
+  })
+  .populate({
+    path: "students",
+    model: "User",
+    select: "firstName firstLastName academic_program email",
   });
 };
 
@@ -182,11 +200,20 @@ exports.addProjectReview = async (id, reviewData) => {
 };
 
 /** 📎 Agregar documento adjunto */
-exports.addProjectDocument = async (id, docData) => {
-  const project = await Project.findById(id);
+exports.addProjectDocument = async (projectId, docData) => {
+  const project = await Project.findById(projectId);
   if (!project) throw new Error("Proyecto no encontrado");
 
-  project.documents.push(docData);
+  project.documents = project.documents || [];
+  project.documents.push({
+    name: docData.name,
+    url: docData.url,
+    type: docData.type,
+    uploadedBy: docData.uploadedBy,
+    publicId: docData.publicId,
+    uploadedAt: new Date(),
+  });
+
   await project.save();
   return project;
 };
@@ -195,7 +222,6 @@ exports.addProjectDocument = async (id, docData) => {
 exports.uploadProjectDocument = async (projectId, file, metadata, user) => {
   if (!file) throw new Error("Debe adjuntar un archivo.");
 
-  // 📄 Detectar tipo automáticamente por extensión
   const ext = path.extname(file.name).toLowerCase().replace(".", "");
   let fileType = "otro";
 
@@ -212,7 +238,7 @@ exports.uploadProjectDocument = async (projectId, file, metadata, user) => {
     resource_type: "auto",
   });
 
-  // 🗃️ Guardar en el proyecto
+  // Guardar en MongoDB
   const updated = await Project.findByIdAndUpdate(
     projectId,
     {
@@ -231,35 +257,22 @@ exports.uploadProjectDocument = async (projectId, file, metadata, user) => {
   return updated;
 };
 
-// 📂 Obtener documentos
+/** 📂 Obtener documentos */
 exports.getProjectDocuments = async (projectId) => {
   const project = await Project.findById(projectId).select("documents title code");
   if (!project) throw new Error("Proyecto no encontrado");
   return project.documents;
 };
 
-// 🗑️ Eliminar documento
-exports.deleteProjectDocument = async (projectId, documentId, user) => {
+/** 🗑️ Eliminar documento */
+exports.deleteProjectDocument = async (projectId, documentId) => {
   const project = await Project.findById(projectId);
   if (!project) throw new Error("Proyecto no encontrado");
 
-  const doc = project.documents.id(documentId);
-  if (!doc) throw new Error("Documento no encontrado");
+  project.documents = project.documents.filter(
+    (doc) => doc._id.toString() !== documentId
+  );
 
-  // Permisos: quien lo subió o FRIES
-  if (String(doc.uploadedBy) !== String(user._id) && user.role !== "fries") {
-    throw new Error("No tiene permisos para eliminar este documento.");
-  }
-
-  try {
-    const publicId = doc.url.split("/").pop().split(".")[0];
-    await cloudinary.uploader.destroy(`siprex/projects/${projectId}/${publicId}`);
-  } catch (err) {
-    console.warn("No se pudo eliminar del Cloudinary:", err.message);
-  }
-
-  doc.remove();
   await project.save();
-
-  return { message: "Documento eliminado correctamente." };
+  return project;
 };

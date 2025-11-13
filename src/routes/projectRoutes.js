@@ -10,4 +10,7 @@ router.put('/:id', Auth, projectController.update);
 router.delete('/:id', Auth, projectController.remove);
 router.put('/:id/status', Auth, projectController.updateStatus);
 
+router.get("/:id/documents", Auth, projectController.getDocuments);
+router.post("/:id/documents/upload", Auth, projectController.uploadDocument);
+router.delete("/:id/documents/:documentId", Auth, projectController.deleteDocument);
 module.exports = router;

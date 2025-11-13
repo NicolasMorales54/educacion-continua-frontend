@@ -1,6 +1,8 @@
 const projectService = require("../services/projectService");
 const { handlerError } = require("../handlers/errors.handlers");
 const { errorsConstants } = require("../constants/errors.constant");
+const cloudinary = require("../config/cloudinary");
+const streamifier = require("streamifier");
 
 const create = async (req, res) => {
   try {
@@ -196,31 +198,59 @@ const addDocument = async (req, res) => {
     return handlerError(res, 500, error.message);
   }
 };
-// 📤 Subir documento
+
 const uploadDocument = async (req, res) => {
   try {
-    const { id } = req.params;
-    const file = req.files?.file;
+    const { id } = req.params; // ID del proyecto
     const { name } = req.body;
-    const user = req.user;
+    const file = req.files?.file;
+    const user = req.user; // opcional, si el usuario está autenticado
 
-    if (!file) return handlerError(res, 400, errorsConstants.fileRequired);
+    if (!file) return handlerError(res, 400, "No se ha proporcionado un archivo.");
 
-    const updated = await projectService.uploadProjectDocument(
-      id,
-      file,
-      { name },
-      user
-    );
+    // Validar extensión
+    const allowedExts = ["pdf", "jpg", "jpeg", "png", "docx", "xlsx"];
+    const fileExt = file.name.split(".").pop().toLowerCase();
 
-    return res.status(200).send(updated);
+    if (!allowedExts.includes(fileExt)) {
+      return handlerError(res, 400, "Extensión de archivo no permitida.");
+    }
+
+    // 📤 Subida a Cloudinary (usando streamifier)
+    const streamUpload = () =>
+      new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: `projects/${id}`,
+            resource_type: "auto", // Permite PDFs, imágenes, etc.
+          },
+          (error, result) => {
+            if (result) resolve(result);
+            else reject(error);
+          }
+        );
+        streamifier.createReadStream(file.data).pipe(stream);
+      });
+
+    const uploadResult = await streamUpload();
+
+    // 🧠 Guardar información del documento en la BD
+    const updatedProject = await projectService.addProjectDocument(id, {
+      name,
+      url: uploadResult.secure_url,
+      type: fileExt,
+      uploadedBy: user?.id || "system",
+      publicId: uploadResult.public_id,
+    });
+
+    return res.status(200).send(updatedProject);
   } catch (error) {
     console.error("Error al subir documento:", error);
-    return handlerError(res, 500, errorsConstants.serverError);
+    return handlerError(res, 500, error.message || errorsConstants.serverError);
   }
 };
 
-// 📂 Obtener documentos de un proyecto
+/** 📂 Obtener todos los documentos de un proyecto */
 const getDocuments = async (req, res) => {
   try {
     const { id } = req.params;
@@ -231,14 +261,46 @@ const getDocuments = async (req, res) => {
   }
 };
 
-// 🗑️ Eliminar documento
 const deleteDocument = async (req, res) => {
   try {
     const { id, documentId } = req.params;
     const user = req.user;
-    const result = await projectService.deleteProjectDocument(id, documentId, user);
-    return res.status(200).send(result);
+
+    // Obtener el proyecto con sus documentos
+    const project = await projectService.getProjectById(id);
+    if (!project) {
+      return handlerError(res, 404, errorsConstants.notFound);
+    }
+
+    // Buscar el documento dentro del proyecto
+    const doc = project.documents.find((d) => d._id.toString() === documentId);
+    if (!doc) {
+      return handlerError(res, 404, errorsConstants.notFound);
+    }
+
+    // 🧹 Eliminar archivo de Cloudinary si existe
+    if (doc.publicId) {
+      try {
+        const result = await cloudinary.uploader.destroy(doc.publicId, {
+          resource_type: "auto",
+        });
+        console.log("✅ Archivo eliminado de Cloudinary:", result);
+      } catch (error) {
+        console.warn("⚠️ No se pudo eliminar de Cloudinary:", error.message);
+      }
+    }
+
+    // 🧾 Eliminar del arreglo de documentos
+    project.documents = project.documents.filter(
+      (d) => d._id.toString() !== documentId
+    );
+    await project.save();
+
+    return res.status(200).send({
+      message: "Documento eliminado correctamente de Cloudinary y del proyecto.",
+    });
   } catch (error) {
+    console.error("Error en deleteDocument:", error);
     return handlerError(res, 500, errorsConstants.serverError);
   }
 };
