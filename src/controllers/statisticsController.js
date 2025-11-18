@@ -6,7 +6,7 @@ const { handlerError } = require("../handlers/errors.handlers");
 exports.getDashboardSummary = async (req, res) => {
   try {
     const summary = await statisticsService.getDashboardSummary();
-    return res.status(200).json(summary);
+    return res.status(200).send(summary);
   } catch (error) {
     console.error("Error in getDashboardSummary:", error);
     return handlerError(res, 500, errorsConstants.serverError);
