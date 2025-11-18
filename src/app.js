@@ -17,7 +17,8 @@ const entityRoutes = require("./routes/entityRoutes.js");
 const projectRoutes = require("./routes/projectRoutes.js");
 const projectEntity = require("./routes/projectEntityRoutes.js");
 const projectMemberRoutes = require("./routes/projectMemberRoutes");
-
+const commentRoutes = require("./routes/commentRoutes.js");
+const statisticsRoutes = require("./routes/statisticsRoutes.js");
 // Swagger
 const swaggerUi = require('swagger-ui-express');
 const YAML = require('yamljs');
@@ -51,7 +52,8 @@ app.use('/entity', entityRoutes);
 app.use('/project', projectRoutes);
 app.use('/project-entity', projectEntity);
 app.use("/project-members", projectMemberRoutes);
-
+app.use("/comments", commentRoutes);
+app.use("/statistics", statisticsRoutes);
 
 // Swagger
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));

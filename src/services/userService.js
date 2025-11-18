@@ -5,7 +5,9 @@ const welcomeTemplate = require("../emails/welcome_user");
 const EmailService = require("../config/emailConfig");
 const { errorsConstants } = require("../constants/errors.constant");
 const { normalizeRow } = require("../constants/userEnums");
-
+const cloudinary = require("../config/cloudinary");
+const streamifier = require("streamifier");
+const { uploader } = require("cloudinary").v2;
 
 exports.registerUser = async (data) => {
   try {
@@ -209,7 +211,10 @@ exports.getAll = async (q) => {
 };
 
 exports.getUserById = async (id) => {
-  return await User.findById(id);
+  return await User.findById(id)
+  .populate("faculty", "name")
+    .select("-password");
+  ;
 };
 exports.deleteUser = async (id) => {
   const user = await User.findByIdAndUpdate(
@@ -313,3 +318,39 @@ exports.findByStudentCode = (codigo) => {
   return User.findOne({ codigo }).select("-password"); // Excluye la contraseña
 };
 
+exports.updateUserProfileImage = async (userId, file) => {
+  const user = await User.findById(userId);
+
+  if (!user) throw new Error("Usuario no encontrado");
+
+  // Si ya tiene una imagen previa → eliminarla
+  if (user.imagePublicId) {
+    await cloudinary.uploader.destroy(user.imagePublicId);
+  }
+
+  // Subir nueva imagen
+  const uploadResult = await new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "profile_images",
+        resource_type: "image",
+      },
+      (error, result) => {
+        if (result) resolve(result);
+        else reject(error);
+      }
+    );
+    streamifier.createReadStream(file.data).pipe(stream);
+  });
+
+  // Actualizar usuario
+  user.profileImage = uploadResult.secure_url;
+  user.imagePublicId = uploadResult.public_id;
+
+  await user.save();
+
+  return {
+    profileImage: user.profileImage,
+    imagePublicId: user.imagePublicId,
+  };
+};

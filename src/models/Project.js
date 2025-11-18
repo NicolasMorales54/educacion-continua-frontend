@@ -25,6 +25,7 @@ const projectSchema = new mongoose.Schema(
         "en_revision_director", // enviado al director de programa
         "en_revision_decano", // revisión del decano
         "en_revision_fries", // revisión del FRIES
+        "en_revision_vicerrectoria", // revisión de la Vicerrectoría
         "aprobado", // validado por la Vicerrectoría
         "rechazado", // devuelto o no aprobado
       ],
@@ -120,6 +121,7 @@ const projectSchema = new mongoose.Schema(
         type: { type: String }, // Ej: "pdf", "excel", "docx"
         uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         uploadedAt: { type: Date, default: Date.now },
+        publicId: { type: String },
       },
     ],
 

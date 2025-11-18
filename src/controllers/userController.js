@@ -2,9 +2,9 @@ const userService = require("../services/userService");
 const { handlerError } = require("../handlers/errors.handlers");
 const { errorsConstants } = require("../constants/errors.constant");
 const JwtService = require("../services/jwt");
+const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
 const { uploader } = require("cloudinary").v2;
-const cloudinary = require("../config/cloudinary");
 const XLSX = require("xlsx");
 // Registro de usuario
 const register = async (req, res) => {
@@ -302,15 +302,15 @@ const updateUserFiles = async (req, res) => {
 // Actualizar usuario (solo el propio usuario o admin puede hacerlo)
 const updateUser = async (req, res) => {
   try {
-    const { userId } = req.params;
+    const { id } = req.params;
     const loggedUser = req.user;
     const body = req.body;
-
+    console.log('llega acá');
     if (loggedUser.role === "student" && loggedUser.id.toString() !== userId) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
-
-    const updatedUser = await userService.updateUser(userId, body);
+    
+    const updatedUser = await userService.updateUser(id, body);
     if (!updatedUser)
       return handlerError(res, 404, errorsConstants.userNotFound);
 
@@ -324,18 +324,24 @@ const deleteUser = async (req, res) => {
   try {
     const { userId } = req.params;
     const loggedUser = req.user;
-    const { deleteStatus } = req.body;
+
+    // ❌ No eliminarse a sí mismo
+    if (loggedUser.id === userId) {
+      return handlerError(res, 400, "No puedes eliminar tu propio usuario.");
+    }
+
     if (loggedUser.role !== "administrador") {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
 
-    const deletedUser = await userService.deleteUser(userId, deleteStatus);
+    const deletedUser = await userService.deleteUser(userId);
     if (!deletedUser)
       return handlerError(res, 404, errorsConstants.userNotFound);
 
-    res
-      .status(200)
-      .send({ success: true, message: "Usuario eliminado correctamente." });
+    res.status(200).send({
+      success: true,
+      message: "Usuario eliminado correctamente.",
+    });
   } catch (error) {
     return handlerError(res, 500, errorsConstants.serverError);
   }
@@ -418,6 +424,39 @@ const recoveryPassword = async (req, res) => {
   }
 };
 
+const updateProfileImage = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const file = req.files?.image;
+
+    if (!file) {
+      return handlerError(res, 400, "Debe enviar una imagen.");
+    }
+
+    const allowed = ["jpg", "jpeg", "png", "webp"];
+    const ext = file.name.split(".").pop().toLowerCase();
+
+    if (!allowed.includes(ext)) {
+      return handlerError(
+        res,
+        400,
+        "Formato no permitido. Solo JPG, JPEG, PNG o WEBP."
+      );
+    }
+
+    const result = await userService.updateUserProfileImage(id, file);
+
+    return res.status(200).send({
+      success: true,
+      message: "Imagen actualizada correctamente",
+      data: result,
+    });
+  } catch (error) {
+    console.error(error);
+    return handlerError(res, 500, "Error al actualizar imagen");
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -432,5 +471,6 @@ module.exports = {
   updateUserFiles,
   uploadToCloudinary,
   importUsersFromFile,
-  getAll
+  getAll,
+  updateProfileImage,
 };

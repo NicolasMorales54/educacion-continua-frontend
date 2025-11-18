@@ -76,6 +76,11 @@ exports.getAllProjects = async () => {
       model: "User",
       select: "firstName firstLastName email",
     })
+    .populate({
+      path: "entity",
+      model: "ProjectEntity",
+      populate:{ path:"entity" ,select: "name typeEntity",}
+    })
     .populate("comments")
     .sort({ createdAt: -1 })
     .lean();
@@ -157,12 +162,41 @@ exports.updateProject = async (id, data) => {
 };
 
 /** ❌ Eliminar proyecto */
-exports.deleteProject = async (id) => {
-  const exists = await Project.findOne({ _id: id });
-  if (exists.status != "en_formulacion") return;
-  const doc = await Project.findByIdAndDelete(id);
-  if (!doc) throw new Error(errorsConstants.notFound);
-  return doc;
+exports.deleteProject = async (projectId) => {
+  // 1️⃣ Buscar proyecto
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Proyecto no encontrado");
+
+  if (project.status !== "en_formulacion") {
+    throw new Error("Solo se pueden eliminar proyectos en formulación");
+  }
+
+  // 2️⃣ Eliminar documentos del proyecto en Cloudinary
+  if (Array.isArray(project.documents)) {
+    for (const doc of project.documents) {
+      if (doc.publicId) {
+        try {
+          await cloudinary.uploader.destroy(doc.publicId, {
+            resource_type: "raw",
+          });
+        } catch (e) {
+          console.warn("⚠ No se pudo eliminar archivo Cloudinary:", e.message);
+        }
+      }
+    }
+  }
+
+  // 3️⃣ Eliminar ProjectEntity asociados al proyecto
+  try {
+    await ProjectEntity.deleteMany({ project: projectId });
+    console.log("✔ ProjectEntities eliminados");
+  } catch (e) {
+    console.warn("⚠ No se pudieron eliminar projectentities:", e.message);
+  }
+
+  // 4️⃣ Eliminar el proyecto
+  const deleted = await Project.findByIdAndDelete(projectId);
+  return deleted;
 };
 
 /** 🔄 Actualizar estado del proyecto */
@@ -275,4 +309,42 @@ exports.deleteProjectDocument = async (projectId, documentId) => {
 
   await project.save();
   return project;
+};
+
+exports.updateProjectDocument = async (projectId, documentId, updateData) => {
+   try {
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Proyecto no encontrado");
+
+  const docIndex = project.documents.findIndex(
+    (doc) => doc._id.toString() === documentId
+  );
+
+  if (docIndex === -1) {
+    throw new Error("Documento no encontrado");
+  }
+
+  const doc = project.documents[docIndex];
+
+  // 🗑 Eliminar archivo anterior si viene un nuevo publicId
+  if (updateData.publicId && doc.publicId) {
+    await cloudinary.uploader.destroy(doc.publicId);
+   
+     
+  }
+
+  // Mezclar el documento anterior con los nuevos datos
+  project.documents[docIndex] = {
+    ...doc._doc,
+    ...updateData,
+    uploadedAt: new Date(),
+  };
+
+  await project.save();
+
+  return project.documents[docIndex];
+  }
+  catch (err) {
+      console.warn("⚠ No se pudo eliminar el archivo antiguo:", err.message);
+    }
 };

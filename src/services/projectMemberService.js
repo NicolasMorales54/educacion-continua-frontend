@@ -5,8 +5,8 @@ const User = require("../models/User");
 exports.getProjectMembers = async (projectId) => {
   const project = await Project.findById(projectId)
     .populate("director", "firstName firstLastName email role academic_program")
-    .populate("coauthors", "firstName firstLastName email role")
-    .populate("students", "firstName firstLastName email role")
+    .populate("coauthors", "firstName firstLastName email academic_program role")
+    .populate("students", "firstName firstLastName email academic_program role")
     .lean();
 
   if (!project) return null;

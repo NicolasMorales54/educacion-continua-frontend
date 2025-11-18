@@ -3,7 +3,7 @@ const { handlerError } = require("../handlers/errors.handlers");
 const { errorsConstants } = require("../constants/errors.constant");
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
-
+const { uploader } = require("cloudinary").v2;
 const create = async (req, res) => {
   try {
     const payload = req.body;
@@ -126,14 +126,19 @@ const remove = async (req, res) => {
     if (!usersValid.includes(req.user.role)) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
+
     const { id } = req.params;
+
     const deleted = await projectService.deleteProject(id);
-    if (!deleted) {
-      return res.status(404).send({ success: false, message: deleted });
-    }
-    return res.status(200).send({ success: true });
+
+    return res.status(200).send({
+      success: true,
+      message: "Proyecto y entidades vinculadas eliminados correctamente",
+      deleted
+    });
+
   } catch (error) {
-    return handlerError(res, 500, error.message || errorsConstants.serverError);
+    return handlerError(res, 500, error.message);
   }
 };
 
@@ -201,14 +206,14 @@ const addDocument = async (req, res) => {
 
 const uploadDocument = async (req, res) => {
   try {
-    const { id } = req.params; // ID del proyecto
+    const { id } = req.params;
     const { name } = req.body;
     const file = req.files?.file;
-    const user = req.user; // opcional, si el usuario está autenticado
+    const user = req.user;
 
-    if (!file) return handlerError(res, 400, "No se ha proporcionado un archivo.");
+    if (!file)
+      return handlerError(res, 400, "No se ha proporcionado un archivo.");
 
-    // Validar extensión
     const allowedExts = ["pdf", "jpg", "jpeg", "png", "docx", "xlsx"];
     const fileExt = file.name.split(".").pop().toLowerCase();
 
@@ -216,13 +221,13 @@ const uploadDocument = async (req, res) => {
       return handlerError(res, 400, "Extensión de archivo no permitida.");
     }
 
-    // 📤 Subida a Cloudinary (usando streamifier)
+    // 📤 SUBIR A CLOUDINARY
     const streamUpload = () =>
       new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
           {
             folder: `projects/${id}`,
-            resource_type: "auto", // Permite PDFs, imágenes, etc.
+            resource_type: "auto",
           },
           (error, result) => {
             if (result) resolve(result);
@@ -234,21 +239,22 @@ const uploadDocument = async (req, res) => {
 
     const uploadResult = await streamUpload();
 
-    // 🧠 Guardar información del documento en la BD
+    // Guardar en BD
     const updatedProject = await projectService.addProjectDocument(id, {
       name,
       url: uploadResult.secure_url,
       type: fileExt,
-      uploadedBy: user?.id || "system",
-      publicId: uploadResult.public_id,
+      uploadedBy: user?.id,
+      publicId: uploadResult.public_id, // 👈 AHORA SI SE GUARDA
     });
 
     return res.status(200).send(updatedProject);
   } catch (error) {
     console.error("Error al subir documento:", error);
-    return handlerError(res, 500, error.message || errorsConstants.serverError);
+    return handlerError(res, 500, error.message);
   }
 };
+
 
 /** 📂 Obtener todos los documentos de un proyecto */
 const getDocuments = async (req, res) => {
@@ -264,46 +270,105 @@ const getDocuments = async (req, res) => {
 const deleteDocument = async (req, res) => {
   try {
     const { id, documentId } = req.params;
-    const user = req.user;
 
-    // Obtener el proyecto con sus documentos
     const project = await projectService.getProjectById(id);
     if (!project) {
-      return handlerError(res, 404, errorsConstants.notFound);
+      return handlerError(res, 404, "Proyecto no encontrado");
     }
 
-    // Buscar el documento dentro del proyecto
-    const doc = project.documents.find((d) => d._id.toString() === documentId);
+    const doc = project.documents.find(
+      (d) => d._id.toString() === documentId
+    );
+
     if (!doc) {
-      return handlerError(res, 404, errorsConstants.notFound);
+      return handlerError(res, 404, "Documento no encontrado");
     }
 
-    // 🧹 Eliminar archivo de Cloudinary si existe
+    // Detectar resource_type según extensión
+    const extension = doc.type?.toLowerCase();
+
+    // 🗑 Eliminar en Cloudinary
     if (doc.publicId) {
       try {
-        const result = await cloudinary.uploader.destroy(doc.publicId, {
-          resource_type: "auto",
-        });
-        console.log("✅ Archivo eliminado de Cloudinary:", result);
-      } catch (error) {
-        console.warn("⚠️ No se pudo eliminar de Cloudinary:", error.message);
+        const result = await uploader.destroy(doc.publicId);
+
+        console.log("Cloudinary delete result:", result);
+      } catch (err) {
+        console.warn("⚠️ No se pudo eliminar en Cloudinary:", err.message);
       }
     }
 
-    // 🧾 Eliminar del arreglo de documentos
+    // Quitar de la BD
     project.documents = project.documents.filter(
       (d) => d._id.toString() !== documentId
     );
     await project.save();
 
     return res.status(200).send({
-      message: "Documento eliminado correctamente de Cloudinary y del proyecto.",
+      message: "Documento eliminado correctamente.",
     });
   } catch (error) {
     console.error("Error en deleteDocument:", error);
-    return handlerError(res, 500, errorsConstants.serverError);
+    return handlerError(res, 500, error.message);
   }
 };
+const updateDocument = async (req, res) => {
+  try {
+    const { id, documentId } = req.params;
+    const { name } = req.body;
+    const file = req.files?.file;
+
+    const updateData = {};
+
+    if (name) updateData.name = name;
+
+    // 📁 Si viene archivo, procesarlo
+    if (file) {
+      const allowedExts = ["pdf", "docx", "xlsx", "jpg", "jpeg", "png"];
+      const ext = file.name.split(".").pop().toLowerCase();
+
+      if (!allowedExts.includes(ext)) {
+        return handlerError(res, 400, "Extensión no permitida");
+      }
+
+      // Subir a Cloudinary
+      const result = await new Promise((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: `projects/${id}`,
+            resource_type: "auto",
+          },
+          (error, uploadResult) => {
+            if (uploadResult) resolve(uploadResult);
+            else reject(error);
+          }
+        );
+
+        streamifier.createReadStream(file.data).pipe(stream);
+      });
+
+      updateData.url = result.secure_url;
+      updateData.type = ext;
+      updateData.publicId = result.public_id;
+    }
+
+    const updatedDoc = await projectService.updateProjectDocument(
+      id,
+      documentId,
+      updateData
+    );
+
+    return res.status(200).send({
+      message: "Documento actualizado correctamente",
+      document: updatedDoc,
+    });
+  } catch (error) {
+    console.error("❌ Error en updateDocument:", error);
+    return handlerError(res, 500, error.message);
+  }
+};
+
+
 
 module.exports = {
   create,
@@ -317,4 +382,5 @@ module.exports = {
   uploadDocument,
   getDocuments,
   deleteDocument,
+  updateDocument
 };

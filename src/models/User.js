@@ -76,8 +76,6 @@ const userSchema = new mongoose.Schema(
 
     // ✅ Archivos en Cloudinary
     profileImage: { type: String },
-    resume: { type: String },
-    resumePublicId: { type: String },
     imagePublicId: { type: String },
   },
   { timestamps: true }
