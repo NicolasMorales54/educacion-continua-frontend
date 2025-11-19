@@ -72,7 +72,16 @@ const getAll = async (req, res) => {
     return handlerError(res, 500, errorsConstants.serverError);
   }
 };
-
+const getProjectsForUser = async (req, res) => {
+  try {
+    userRole = req.user
+    const projects = await projectService.getProjectsForUser(userRole);
+    return res.status(200).send(projects);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).send({ message: "Error en el servidor" });
+  }
+};
 const getById = async (req, res) => {
   try {
     const usersValid = ["administrador", "decano", "director_programa", "fries","formulador"];
@@ -382,5 +391,6 @@ module.exports = {
   uploadDocument,
   getDocuments,
   deleteDocument,
-  updateDocument
+  updateDocument,
+  getProjectsForUser
 };

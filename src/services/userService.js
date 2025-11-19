@@ -193,7 +193,11 @@ exports.getAllUsers = async () => {
   return await User.find({ delete: false })
     .select("-password");
 };
-
+exports.getDeans = async () => {
+  return await User.find({ role: "decano" })
+    .select("_id name email") // lo que necesitas para el select
+    .sort({ name: 1 }); // orden alfabético
+};
 exports.getAll = async (q) => {
   const filter = q
     ? {

@@ -1,5 +1,6 @@
 const Project = require("../models/Project");
 const ProjectEntity = require("../models/ProjectEntity");
+const Faculty = require("../models/Faculty"); 
 const Entity = require("../models/Entity");
 const Comment = require("../models/Comment");
 const { errorsConstants } = require("../constants/errors.constant");
@@ -198,6 +199,52 @@ exports.deleteProject = async (projectId) => {
   const deleted = await Project.findByIdAndDelete(projectId);
   return deleted;
 };
+exports.getProjectsForUser = async (user) => {
+  const role = user.role;
+  const userId = user.id;
+  console.log('llega acá');
+  // ADMINISTRADOR Y FRIES VEN TODO
+  if (role === "administrador" || role === "fries") {
+    return Project.find()
+      .populate("faculty")
+      .populate("director")
+      .populate("coauthors")
+      .populate("students");
+  }
+
+  // FORMULADOR — ve solo los creados por él
+  if (role === "formulador") {
+    return Project.find({ createdBy: userId })
+      .populate("faculty")
+      .populate("director");
+  }
+
+  // DECANO — ve SOLO proyectos de su facultad
+  if (role === "decano") {
+    console.log(userId);
+    const faculty = await Faculty.findOne({ decano: userId });
+    if (!faculty) return []; // No tiene facultad asignada
+
+    return Project.find({
+      faculty: faculty._id,
+      status: "en_revision_decano",
+    })
+      .populate("faculty")
+      .populate("director");
+  }
+
+  // DIRECTOR DE PROGRAMA — si lo necesitas luego
+  if (role === "director_programa") {
+    return Project.find({
+      status: "en_revision_director",
+      director: userId, // según tu flujo
+    }).populate("faculty");
+  }
+
+  return []; // roles sin acceso
+};
+
+
 
 /** 🔄 Actualizar estado del proyecto */
 exports.updateProjectStatus = async (id, newStatus) => {

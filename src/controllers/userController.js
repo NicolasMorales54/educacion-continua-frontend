@@ -118,7 +118,15 @@ const getAll = async (req, res) => {
     res.status(500).send({ message: "Error en el servidor" });
   }
 };
-
+const getDeans = async (req, res) => {
+  try {
+    const deans = await userService.getDeans();
+    res.status(200).send(deans);
+  } catch (error) {
+    console.error("Error obteniendo decanos:", error);
+    res.status(500).send({ message: "Error en el servidor" });
+  }
+};
 const importUsersFromFile = async (req, res) => {
   try {
     // ✅ Solo administradores pueden importar
@@ -305,7 +313,6 @@ const updateUser = async (req, res) => {
     const { id } = req.params;
     const loggedUser = req.user;
     const body = req.body;
-    console.log('llega acá');
     if (loggedUser.role === "student" && loggedUser.id.toString() !== userId) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
@@ -473,4 +480,5 @@ module.exports = {
   importUsersFromFile,
   getAll,
   updateProfileImage,
+  getDeans,
 };

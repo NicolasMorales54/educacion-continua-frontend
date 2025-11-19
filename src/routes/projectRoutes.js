@@ -3,6 +3,7 @@ const router = express.Router();
 const projectController = require('../controllers/projectController');
 const Auth = require('../middlewares/authMiddleware');
 
+router.get("/my-projects", Auth, projectController.getProjectsForUser);
 router.get('/', Auth, projectController.getAll);
 router.post('/', Auth, projectController.create);
 router.get('/:id', Auth, projectController.getById);

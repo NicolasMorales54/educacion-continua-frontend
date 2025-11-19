@@ -4,10 +4,10 @@ const { errorsConstants } = require("../constants/errors.constant");
 
 const createFaculty = async (req, res) => {
   try {
-    const { code, name, description } = req.body;
+    const { code, name, description, decano } = req.body;
     if (!code || !name) return handlerError(res, 400, errorsConstants.inputRequired);
 
-    const created = await facultyService.createFaculty({ code, name, description });
+    const created = await facultyService.createFaculty({ code, name, description, decano });
     if (!created || typeof created === "string") {
       return handlerError(res, 400, created || errorsConstants.facultyNotCreate);
     }

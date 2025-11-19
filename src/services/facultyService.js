@@ -15,7 +15,12 @@ exports.createFaculty = async (data) => {
 };
 
 exports.getAllFaculties = async () => {
-  return await Faculty.find({ deleted: false }).sort({ createdAt: -1 });
+  return await Faculty.find({ deleted: false })
+    .sort({ createdAt: -1 })
+    .populate({
+      path: "decano",
+      select: "name email", // <--- propiedad correcta
+    });
 };
 
 exports.getFacultyById = async (id) => {
