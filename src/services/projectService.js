@@ -12,7 +12,7 @@ const { canTransition, validateRequiredFields } = require("../utils/transitionRu
 /** 🧩 Crear proyecto con entidades vinculadas */
 
 exports.createProject = async (payload, user) => {
-  console.log("Payload en service:", payload);
+
 
   const { faculty, year } = payload;
   if (!faculty) {
@@ -210,7 +210,7 @@ exports.deleteProject = async (projectId) => {
   // 3️⃣ Eliminar ProjectEntity asociados al proyecto
   try {
     await ProjectEntity.deleteMany({ project: projectId });
-    console.log("✔ ProjectEntities eliminados");
+
   } catch (e) {
     console.warn("⚠ No se pudieron eliminar projectentities:", e.message);
   }
@@ -222,7 +222,7 @@ exports.deleteProject = async (projectId) => {
 exports.getProjectsForUser = async (user) => {
   const role = user.roles;
   const userId = user.id;
-  console.log('llega acá');
+
   // ADMINISTRADOR Y FRIES VEN TODO
   if (role === "administrador" || role === "fries") {
     return Project.find()
@@ -241,7 +241,7 @@ exports.getProjectsForUser = async (user) => {
 
   // DECANO — ve SOLO proyectos de su facultad
   if (role === "decano") {
-    console.log(userId);
+
     const faculty = await Faculty.findOne({ decano: userId });
     if (!faculty) return []; // No tiene facultad asignada
 

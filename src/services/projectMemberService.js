@@ -21,7 +21,7 @@ exports.getProjectMembers = async (projectId) => {
 // 🟢 Agregar miembro al proyecto
 exports.addProjectMember = async ({ project, user, roleInProject }) => {
   const projectDoc = await Project.findById(project);
-  console.log("projectDoc", projectDoc);
+
   if (!projectDoc) throw new Error("Proyecto no encontrado");
 
   const userDoc = await User.findById(user);

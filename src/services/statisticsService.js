@@ -173,7 +173,7 @@ exports.getDashboardSummary = async () => {
     population: item._id,
     count: item.count,
   }));
-  console.log(populations);
+
   return {
     totalProjects,
     projectsByStatus,

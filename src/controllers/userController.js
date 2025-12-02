@@ -115,7 +115,6 @@ const getAll = async (req, res) => {
 };
 const getDirectorsProgram = async (req, res) => {
   try {
-    console.log('llega');
     const users = await userService.getDirectorsProgram();
     return res.status(200).send(users);
   } catch (error) {
