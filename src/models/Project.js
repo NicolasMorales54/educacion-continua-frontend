@@ -124,7 +124,11 @@ const projectSchema = new mongoose.Schema(
         publicId: { type: String },
       },
     ],
-
+    program:
+    {
+      type: mongoose.Schema.Types.ObjectId, ref: "Program",
+    }
+    ,
     // 🗒️ COMENTARIOS GENERALES
     comments: [{ type: mongoose.Schema.Types.ObjectId, ref: "Comment" }],
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

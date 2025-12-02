@@ -6,47 +6,51 @@ const Comment = require("../models/Comment");
 const { errorsConstants } = require("../constants/errors.constant");
 const cloudinary = require("../config/cloudinary");
 const path = require("path");
+const { ref } = require("process");
+const { canTransition, validateRequiredFields } = require("../utils/transitionRules");
 
 /** 🧩 Crear proyecto con entidades vinculadas */
 
 exports.createProject = async (payload, user) => {
-  const { faculty, code } = payload;
+  console.log("Payload en service:", payload);
 
-  // ⚙️ Verificar que faculty y code vengan en el payload
-  if (!faculty || !code) {
-    throw new Error("El campo 'faculty' y 'code' (prefijo base) son obligatorios.");
+  const { faculty, year } = payload;
+  if (!faculty) {
+    throw new Error("El campo 'faculty' es obligatorio.");
   }
 
-  // 🧩 Prefijo: usar el code directamente (por ejemplo, '115')
-  const prefix = String(code).trim().toUpperCase();
+  const projectYear = year || new Date().getFullYear();
 
-  // 🔎 Buscar el último proyecto que comience con ese prefijo
-  const lastProject = await Project.findOne({ code: { $regex: `^${prefix}PROY` } })
+  // Buscar último proyecto del año actual que empiece por EXT
+  const lastProject = await Project.find({
+    code: { $regex: `^EXT\\d+${projectYear}$` }
+  })
     .sort({ createdAt: -1 })
-    .select("code")
+    .limit(1)
     .lean();
 
   let nextNumber = 1;
 
-  if (lastProject?.code) {
-    // Extrae el número consecutivo (ej: de "115PROY007" obtiene "007")
-    const match = lastProject.code.match(/PROY(\d+)/);
-    if (match) {
+  if (lastProject.length > 0) {
+    const lastCode = lastProject[0].code; // Ej: EXT12025
+
+    // Regex correcta usando constructor porque usamos interpolación
+    const regex = new RegExp(`^EXT(\\d+)${projectYear}$`);
+    const match = lastCode.match(regex);
+
+    if (match && match[1]) {
       nextNumber = parseInt(match[1]) + 1;
     }
   }
 
-  // 🧮 Formatear número a 3 dígitos (001, 002, ...)
-  const formattedNumber = String(nextNumber).padStart(3, "0");
+  // Construcción del nuevo código
+  const generatedCode = `EXT${nextNumber}${projectYear}`;
 
-  // 🆕 Generar nuevo código completo
-  const generatedCode = `${prefix}PROY${formattedNumber}`;
-
-  // 🧱 Crear nuevo proyecto
+  // Crear proyecto
   const newProject = new Project({
     ...payload,
     code: generatedCode,
-    createdBy: user._id,
+    createdBy: user.id,
     status: "en_formulacion",
   });
 
@@ -54,82 +58,98 @@ exports.createProject = async (payload, user) => {
   return newProject;
 };
 
+
+
 /** 📋 Obtener todos los proyectos (populate completo) */
+const basePopulate = [
+  { path: "faculty", select: "name code decano", ref: "Faculty", populate: { path: "decano", select: "firstName firstLastName email", ref: "User"  } },
+  { path: "program", select: "name code director faculty", populate: { path: "director", select: "firstName firstLastName email", ref: "User"  } },
+  { path: "coauthors", select: "firstName firstLastName email" },
+  { path: "students", select: "firstName firstLastName email" },
+  { 
+    path: "entity", 
+    model: "ProjectEntity",
+    populate: { path: "entity", select: "name typeEntity" }
+  },
+  { path: "comments" }
+];
+
+// ========================================================
+// 1️⃣ ADMINISTRADOR / FRIES  → TODOS LOS PROYECTOS
+// ========================================================
 exports.getAllProjects = async () => {
   const projects = await Project.find()
-    .populate({
-      path: "faculty",
-      model: "Faculty",
-      select: "name code",
-    })
-    .populate({
-      path: "director",
-      model: "User",
-      select: "firstName firstLastName email",
-    })
-    .populate({
-      path: "coauthors",
-      model: "User",
-      select: "firstName firstLastName email",
-    })
-    .populate({
-      path: "students",
-      model: "User",
-      select: "firstName firstLastName email",
-    })
-    .populate({
-      path: "entity",
-      model: "ProjectEntity",
-      populate:{ path:"entity" ,select: "name typeEntity",}
-    })
-    .populate("comments")
+    .populate(basePopulate)
     .sort({ createdAt: -1 })
     .lean();
 
-  return projects.map((project) => ({
-    ...project,
-    faculty: project.faculty || "Sin asignar",
-    director: project.director || null,
-    coauthors: project.coauthors || [],
-    students: project.students || [],
-    comments: project.comments || [],
-  }));
+  return projects;
 };
 
-// 🔹 Proyectos creados por un formulador
-exports.getProjectsByDirector = async (userId) => {
-  const projects = await Project.find({ director: userId })
-    .populate({
-      path: "director",
-      model: "User",
-      select: "firstName firstLastName email",
-    })
+// ========================================================
+// 2️⃣ FORMULADOR → SOLO PROYECTOS QUE ÉL CREÓ
+// ========================================================
+exports.getProjectsByCreator = async (userId) => {
+  const projects = await Project.find({ createdBy: userId })
+    .populate(basePopulate)
     .sort({ createdAt: -1 })
     .lean();
 
-  return projects.map((project) => ({
-    ...project,
-    faculty: project.faculty || "Sin asignar",
-    director: project.director || null,
-  }));
+  return projects;
 };
 
-// 🔹 Proyectos filtrados por estado
+// ========================================================
+// 3️⃣ DECANO → PROYECTOS DE SU FACULTAD + STATUS en_revision_decano
+// ========================================================
+exports.getProjectsForDecano = async (decanoId) => {
+  // 1) Buscar la facultad del decano
+  const faculty = await Faculty.findOne({ decano: decanoId }).lean();
+
+  if (!faculty) return []; // No está asociado como decano
+
+  // 2) Proyectos filtrados por facultad y estado
+  const projects = await Project.find({
+    faculty: faculty._id,
+    status: "en_revision_decano"
+  })
+    .populate(basePopulate)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return projects;
+};
+
+// ========================================================
+// 4️⃣ DIRECTOR DE PROGRAMA → PROYECTOS DE SU PROGRAMA + STATUS en_revision_director
+// ========================================================
+exports.getProjectsForDirectorPrograma = async (directorId) => {
+  // 1) Obtener el programa del director
+  const program = await Program.findOne({ director: directorId }).lean();
+
+  if (!program) return []; // No dirige ningún programa
+
+  // 2) Obtener proyectos filtrados
+  const projects = await Project.find({
+    program: program._id,
+    status: "en_revision_director"
+  })
+    .populate(basePopulate)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return projects;
+};
+
+// ========================================================
+// 5️⃣ VICERRECTORÍA → TODOS LOS PROYECTOS EN ese ESTADO
+// ========================================================
 exports.getProjectsByStatus = async (status) => {
   const projects = await Project.find({ status })
-    .populate({
-      path: "director",
-      model: "User",
-      select: "firstName firstLastName email",
-    })
+    .populate(basePopulate)
     .sort({ createdAt: -1 })
     .lean();
 
-  return projects.map((project) => ({
-    ...project,
-    faculty: project.faculty || "Sin asignar",
-    director: project.director || null,
-  }));
+  return projects;
 };
 
 /** 🔍 Obtener un proyecto por ID */
@@ -200,7 +220,7 @@ exports.deleteProject = async (projectId) => {
   return deleted;
 };
 exports.getProjectsForUser = async (user) => {
-  const role = user.role;
+  const role = user.roles;
   const userId = user.id;
   console.log('llega acá');
   // ADMINISTRADOR Y FRIES VEN TODO
@@ -279,27 +299,8 @@ exports.addProjectReview = async (id, reviewData) => {
   await project.save();
   return project;
 };
-
-/** 📎 Agregar documento adjunto */
-exports.addProjectDocument = async (projectId, docData) => {
-  const project = await Project.findById(projectId);
-  if (!project) throw new Error("Proyecto no encontrado");
-
-  project.documents = project.documents || [];
-  project.documents.push({
-    name: docData.name,
-    url: docData.url,
-    type: docData.type,
-    uploadedBy: docData.uploadedBy,
-    publicId: docData.publicId,
-    uploadedAt: new Date(),
-  });
-
-  await project.save();
-  return project;
-};
-
 // 📤 Subir documento a Cloudinary y registrar en el proyecto
+
 exports.uploadProjectDocument = async (projectId, file, metadata, user) => {
   if (!file) throw new Error("Debe adjuntar un archivo.");
 
@@ -338,60 +339,140 @@ exports.uploadProjectDocument = async (projectId, file, metadata, user) => {
   return updated;
 };
 
-/** 📂 Obtener documentos */
+
+/** 📎 Agregar documento adjunto */
+/* ============================================================
+   📌 Obtener proyecto completo
+============================================================ */
+exports.getProjectById = async (projectId) => {
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Proyecto no encontrado");
+  return project;
+};
+
+/* ============================================================
+   📌 Registrar documento en el proyecto
+============================================================ */
+exports.addProjectDocument = async (projectId, docData) => {
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Proyecto no encontrado");
+
+  project.documents = project.documents || [];
+
+  project.documents.push({
+    name: docData.name,
+    url: docData.url,
+    type: docData.type,
+    publicId: docData.publicId,
+    uploadedBy: docData.uploadedBy,
+    uploadedAt: new Date(),
+  });
+
+  await project.save();
+  return project;
+};
+
+/* ============================================================
+   📌 Obtener documentos del proyecto
+============================================================ */
 exports.getProjectDocuments = async (projectId) => {
   const project = await Project.findById(projectId).select("documents title code");
   if (!project) throw new Error("Proyecto no encontrado");
   return project.documents;
 };
 
-/** 🗑️ Eliminar documento */
+/* ============================================================
+   📌 Eliminar documento del proyecto
+============================================================ */
 exports.deleteProjectDocument = async (projectId, documentId) => {
   const project = await Project.findById(projectId);
   if (!project) throw new Error("Proyecto no encontrado");
+
+  const document = project.documents.find((doc) => doc._id.toString() === documentId);
+
+  if (!document) {
+    throw new Error("Documento no encontrado");
+  }
+
+  // 🔥 Cloudinary delete only if exists
+  if (document.publicId) {
+    try {
+      await cloudinary.uploader.destroy(document.publicId);
+    } catch (err) {
+      console.warn("⚠ No se pudo eliminar de Cloudinary:", err.message);
+    }
+  }
 
   project.documents = project.documents.filter(
     (doc) => doc._id.toString() !== documentId
   );
 
   await project.save();
-  return project;
+  return true;
 };
 
+/* ============================================================
+   📌 Actualizar documento (metadatos o archivo)
+============================================================ */
 exports.updateProjectDocument = async (projectId, documentId, updateData) => {
-   try {
   const project = await Project.findById(projectId);
   if (!project) throw new Error("Proyecto no encontrado");
 
-  const docIndex = project.documents.findIndex(
+  const index = project.documents.findIndex(
     (doc) => doc._id.toString() === documentId
   );
 
-  if (docIndex === -1) {
+  if (index === -1) {
     throw new Error("Documento no encontrado");
   }
 
-  const doc = project.documents[docIndex];
+  const oldDoc = project.documents[index];
 
-  // 🗑 Eliminar archivo anterior si viene un nuevo publicId
-  if (updateData.publicId && doc.publicId) {
-    await cloudinary.uploader.destroy(doc.publicId);
-   
-     
+  // Si el documento tiene nuevo archivo → borrar el anterior
+  if (updateData.publicId && oldDoc.publicId) {
+    try {
+      await cloudinary.uploader.destroy(oldDoc.publicId);
+    } catch (err) {
+      console.warn("⚠ No se pudo eliminar archivo anterior:", err.message);
+    }
   }
 
-  // Mezclar el documento anterior con los nuevos datos
-  project.documents[docIndex] = {
-    ...doc._doc,
+  // Mezclar datos anteriores con nuevos
+  project.documents[index] = {
+    ...oldDoc._doc,
     ...updateData,
     uploadedAt: new Date(),
   };
 
   await project.save();
 
-  return project.documents[docIndex];
+  return project.documents[index];
+};
+
+exports.changeStatus = async (projectId, user, nextStatus) => {
+  const project = await Project.findById(projectId);
+  if (!project) throw new Error("Proyecto no encontrado");
+
+  const role = Array.isArray(user.roles) ? user.roles[0] : user.role;
+
+  // 🔐 Validar transición
+  const valid = canTransition(role, project.status, nextStatus);
+  if (!valid) {
+    throw new Error("No puedes cambiar a ese estado.");
   }
-  catch (err) {
-      console.warn("⚠ No se pudo eliminar el archivo antiguo:", err.message);
-    }
+
+  // 🛑 Validar campos obligatorios si AVANZA
+  if (nextStatus !== "en_formulacion") {
+    const validationError = validateRequiredFields(project);
+    if (validationError) throw new Error(validationError);
+  }
+
+  // 🔄 Actualizar estado
+  project.status = nextStatus;
+  await project.save();
+
+  return {
+    message: "Estado actualizado",
+    status: project.status,
+  };
 };

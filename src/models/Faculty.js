@@ -25,7 +25,10 @@ const facultySchema = new mongoose.Schema(
     },
     decano:{
       type: mongoose.Schema.Types.ObjectId, ref: "User",
-    }
+    },
+    program:{
+      type: mongoose.Schema.Types.ObjectId, ref: "Program",
+    },
   },
   { timestamps: true }
 );

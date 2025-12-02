@@ -22,7 +22,6 @@ exports.getProjectMembers = async (req, res) => {
 exports.addProjectMember = async (req, res) => {
   try {
     const { project, user, roleInProject } = req.body;
-
     if (!project || !user || !roleInProject) {
       return handlerError(res, 400, errorsConstants.inputRequired);
     }

@@ -5,10 +5,12 @@ const Auth = require ("../middlewares/authMiddleware");
 
 router.get("/", Auth, userController.getAllUsers);
 router.get("/query", Auth, userController.getAll);
+router.get("/directors-program", Auth, userController.getDirectorsProgram);
 router.post("/import", Auth, userController.importUsersFromFile);
 router.post("/recovery-password/:token", userController.recoveryPassword);
 router.get("/deans", Auth, userController.getDeans);
 router.post("/register", userController.register);
+router.post("/login-google", userController.googleLogin);
 router.post("/login", userController.login);
 router.put("/delete/:id", Auth, userController.deleteUser);
 router.post('/forgot-password', userController.forgotPassword);

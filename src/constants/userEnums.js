@@ -9,8 +9,10 @@ const normalizeRow = (row) => ({
   secondLastName: row["Segundo Apellido"] || row["secondLastName"],
   celular: row["Celular"] || row["celular"],
   email: row["Correo"] || row["email"],
-  password: row["Contraseña"] || row["password"] || "123456", // Valor por defecto
-  role: row["Rol"] || row["role"] || "docente", // Valor por defecto
+  password: row["Contraseña"] || row["password"] || "123456",
+  roles: String(row["Rol"] || row["role"] || "docente")
+    .split(",")
+    .map((r) => r.trim()),
   academic_program: row["Programa Académico"] || row["academic_program"],
   faculty: row["Facultad"] || row["faculty"],
   grupo_investigacion: row["Grupo Investigación"] || row["grupo_investigacion"],

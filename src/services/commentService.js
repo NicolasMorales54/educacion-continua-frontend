@@ -4,7 +4,10 @@ const Project = require("../models/Project");
 /** 📌 Crear comentario */
 exports.createComment = async (projectId, authorId, data) => {
   const { text, visibleToFormulator = true } = data;
-
+ // Obtener proyecto
+    const project = await Project.findById(projectId);
+    if (!project) return handlerError(res, 404, "Proyecto no encontrado");
+  
   if (!text || text.trim() === "") {
     throw new Error("El comentario no puede estar vacío");
   }
@@ -23,23 +26,42 @@ exports.createComment = async (projectId, authorId, data) => {
   });
 
   return await Comment.findById(comment._id)
-    .populate("author", "firstName firstLastName role email")
+    .populate("author", "firstName firstLastName roles email")
     .lean();
 };
 
+exports.getProjectById = async (projectId) => {
+  return await Project.findById(projectId).lean();
+}
+
 /** 📌 Obtener comentarios por proyecto */
-exports.getCommentsByProject = async (projectId, userRole) => {
+exports.getCommentsByProject = async (projectId, userRoles) => {
   let comments = await Comment.find({ projectId })
-    .populate("author", "firstName firstLastName role email")
+    .populate("author", "firstName firstLastName roles email")
     .sort({ createdAt: 1 })
     .lean();
 
-  // Formulador no puede ver comentarios privados
-  if (userRole === "formulador") {
-    comments = comments.filter((c) => c.visibleToFormulator === true);
+  const roles = Array.isArray(userRoles) ? userRoles : [userRoles];
+
+  // Formular, FRIES, Administrador → pueden ver TODO
+  if (
+    roles.includes("formulador") ||
+    roles.includes("fries") ||
+    roles.includes("administrador")
+  ) {
+    return comments;
   }
 
-  return comments;
+  // Decano y director_programa también pueden ver TODO
+  if (
+    roles.includes("decano") ||
+    roles.includes("director_programa")
+  ) {
+    return comments;
+  }
+
+  // Otros roles → solo comentarios visibles
+  return comments.filter((c) => c.visibleToFormulator === true);
 };
 
 /** 📌 Actualizar comentario */

@@ -78,10 +78,10 @@ exports.getDashboardSummary = async () => {
     ]),
 
     // Total estudiantes activos
-    User.countDocuments({ role: "estudiante", delete: false }),
+    User.countDocuments({ roles: "estudiante", delete: false }),
 
     // Total docentes activos
-    User.countDocuments({ role: "docente", delete: false }),
+    User.countDocuments({ roles: "docente", delete: false }),
 
     // Estudiantes únicos dentro de proyectos
     Project.aggregate([
@@ -173,7 +173,7 @@ exports.getDashboardSummary = async () => {
     population: item._id,
     count: item.count,
   }));
-
+  console.log(populations);
   return {
     totalProjects,
     projectsByStatus,

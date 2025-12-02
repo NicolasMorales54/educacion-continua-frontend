@@ -56,8 +56,8 @@ const userSchema = new mongoose.Schema(
     },
 
     password: { type: String, required: true, select: false },
-    role: {
-      type: String,
+    roles: {
+      type: [String],
       enum: [
         "director_programa",
         "decano",
@@ -68,8 +68,7 @@ const userSchema = new mongoose.Schema(
         "formulador",
         "administrador",
       ],
-      required: true,
-      default: "formulador",
+      default: ["formulador"],
     },
     enable: { type: Boolean, default: true },
     delete: { type: Boolean, default: false },

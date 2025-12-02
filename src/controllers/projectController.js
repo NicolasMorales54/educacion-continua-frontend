@@ -4,14 +4,15 @@ const { errorsConstants } = require("../constants/errors.constant");
 const cloudinary = require("../config/cloudinary");
 const streamifier = require("streamifier");
 const { uploader } = require("cloudinary").v2;
+const { hasRole } = require("../utils/roles");
+
+
 const create = async (req, res) => {
   try {
     const payload = req.body;
-    const userRole = req.user?.role;
     const user = req.user;
-    // 🔐 Verificar roles permitidos
-    const allowedRoles = ["formulador", "fries", "administrador"];
-    if (!allowedRoles.includes(userRole)) {
+
+    if (!hasRole(user, ["formulador", "fries", "administrador"])) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
 
@@ -25,125 +26,149 @@ const create = async (req, res) => {
       return handlerError(res, 400, errorsConstants.inputRequired);
     }
 
-    // ✅ Crear proyecto
     const created = await projectService.createProject(payload, user);
     return res.status(201).send(created);
+
   } catch (error) {
     console.error("Error al crear proyecto:", error);
     return handlerError(res, 500, error.message || errorsConstants.serverError);
   }
 };
 
+/* ============================================================
+   📌 GET ALL PROJECTS (según rol)
+============================================================ */
 const getAll = async (req, res) => {
   try {
-    const userRole = req.user.role;
-    const userId = req.user.id;
+    const user = req.user;
 
-    const allowedRoles = [
+    if (!hasRole(user, [
       "administrador",
       "decano",
       "director_programa",
       "fries",
       "formulador",
-    ];
-
-    if (!allowedRoles.includes(userRole)) {
+      "vicerrectoria"
+    ])) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
 
-    let projects;
+    let projects = [];
 
-    // 🔹 Filtros según el rol
-    if (["administrador", "fries"].includes(userRole)) {
+    if (hasRole(user, ["administrador", "fries"])) {
       projects = await projectService.getAllProjects();
-    } else if (userRole === "formulador") {
-      projects = await projectService.getProjectsByDirector(userId);
-    } else if (userRole === "decano") {
-      projects = await projectService.getProjectsByStatus("en_revision_decano");
-    } else if (userRole === "director_programa") {
-      projects = await projectService.getProjectsByStatus("en_revision_director");
-    } else {
-      projects = [];
+    }
+    else if (hasRole(user, ["formulador"])) {
+      projects = await projectService.getProjectsByCreator(user.id);
+    }
+    else if (hasRole(user, ["decano"])) {
+      projects = await projectService.getProjectsForDecano(user.id);
+    }
+    else if (hasRole(user, ["director_programa"])) {
+      projects = await projectService.getProjectsForDirectorPrograma(user.id);
+    }
+    else if (hasRole(user, ["vicerrectoria"])) {
+      projects = await projectService.getProjectsByStatus("en_revision_vicerrectoria");
     }
 
     return res.status(200).send(projects);
+
   } catch (error) {
     console.error("Error al obtener proyectos:", error);
     return handlerError(res, 500, errorsConstants.serverError);
   }
 };
+
+
+/* ============================================================
+   📌 GET PROJECTS FOR SPECIFIC USER
+============================================================ */
 const getProjectsForUser = async (req, res) => {
   try {
-    userRole = req.user
-    const projects = await projectService.getProjectsForUser(userRole);
+    const user = req.user;
+    const projects = await projectService.getProjectsForUser(user);
     return res.status(200).send(projects);
+
   } catch (error) {
     console.error(error);
-    return res.status(500).send({ message: "Error en el servidor" });
-  }
-};
-const getById = async (req, res) => {
-  try {
-    const usersValid = ["administrador", "decano", "director_programa", "fries","formulador"];
-        if (!usersValid.includes(req.user.role)){
-          return handlerError(res, 403, errorsConstants.unauthorized);
-        }
-    const { id } = req.params;
-    const doc = await projectService.getProjectById(id);
-    if (!doc)
-      return handlerError(
-        res,
-        404,
-        errorsConstants.notFound || "Project not found"
-      );
-    return res.status(200).send(doc);
-  } catch (error) {
-    return handlerError(res, 500, errorsConstants.serverError);
+    return handlerError(res, 500, "Error en el servidor");
   }
 };
 
-const update = async (req, res) => {
+/* ============================================================
+   📌 GET PROJECT BY ID
+============================================================ */
+const getById = async (req, res) => {
   try {
-    const usersValid = [
+    if (!hasRole(req.user, [
       "administrador",
       "decano",
       "director_programa",
       "fries",
       "formulador",
-    ];
-    if (!usersValid.includes(req.user.role)) {
+    ])) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
+
     const { id } = req.params;
-    const data = req.body;
-    const updated = await projectService.updateProject(id, data);
-    if (!updated)
-      return handlerError(
-        res,
-        404,
-        errorsConstants.notFound || "Project not found"
-      );
-    return res.status(200).send(updated);
+    const doc = await projectService.getProjectById(id);
+
+    if (!doc) {
+      return handlerError(res, 404, errorsConstants.notFound);
+    }
+
+    return res.status(200).send(doc);
+
   } catch (error) {
     return handlerError(res, 500, errorsConstants.serverError);
   }
 };
 
-const remove = async (req, res) => {
+/* ============================================================
+   📌 UPDATE PROJECT
+============================================================ */
+const update = async (req, res) => {
   try {
-    const usersValid = ["administrador", "fries", "formulador"];
-    if (!usersValid.includes(req.user.role)) {
+    if (!hasRole(req.user, [
+      "administrador",
+      "decano",
+      "director_programa",
+      "fries",
+      "formulador",
+    ])) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
 
     const { id } = req.params;
+    const updated = await projectService.updateProject(id, req.body);
 
+    if (!updated) {
+      return handlerError(res, 404, errorsConstants.notFound);
+    }
+
+    return res.status(200).send(updated);
+
+  } catch (error) {
+    return handlerError(res, 500, errorsConstants.serverError);
+  }
+};
+
+/* ============================================================
+   📌 DELETE PROJECT
+============================================================ */
+const remove = async (req, res) => {
+  try {
+    if (!hasRole(req.user, ["administrador", "fries", "formulador"])) {
+      return handlerError(res, 403, errorsConstants.unauthorized);
+    }
+
+    const { id } = req.params;
     const deleted = await projectService.deleteProject(id);
 
     return res.status(200).send({
       success: true,
-      message: "Proyecto y entidades vinculadas eliminados correctamente",
-      deleted
+      message: "Proyecto eliminado correctamente",
+      deleted,
     });
 
   } catch (error) {
@@ -151,31 +176,36 @@ const remove = async (req, res) => {
   }
 };
 
-/** 📤 Enviar proyecto al siguiente estado (flujo de revisión) */
+/* ============================================================
+   📌 UPDATE STATUS WORKFLOW
+============================================================ */
 const updateStatus = async (req, res) => {
   try {
-    const usersValid = [
+    if (!hasRole(req.user, [
       "administrador",
       "decano",
       "director_programa",
       "fries",
       "vicerrectoria",
       "formulador",
-    ];
-    if (!usersValid.includes(req.user.role)) {
+    ])) {
       return handlerError(res, 403, errorsConstants.unauthorized);
     }
+
     const { id } = req.params;
     const { newStatus } = req.body;
 
     const updated = await projectService.updateProjectStatus(id, newStatus);
     return res.status(200).send(updated);
+
   } catch (error) {
     return handlerError(res, 500, error.message);
   }
 };
 
-/** 🧾 Registrar revisión (comentarios, observaciones, aprobaciones) */
+/* ============================================================
+   📌 ADD REVIEW / OBSERVACIONES
+============================================================ */
 const addReview = async (req, res) => {
   try {
     const { id } = req.params;
@@ -189,83 +219,71 @@ const addReview = async (req, res) => {
     });
 
     return res.status(200).send(updated);
+
   } catch (error) {
     return handlerError(res, 500, error.message);
   }
 };
 
-/** 📎 Agregar documento adjunto */
-const addDocument = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, url, type, uploadedBy } = req.body;
 
-    const updated = await projectService.addProjectDocument(id, {
-      name,
-      url,
-      type,
-      uploadedBy,
-    });
 
-    return res.status(200).send(updated);
-  } catch (error) {
-    return handlerError(res, 500, error.message);
-  }
-};
-
+/* ============================================================
+   📌 UPLOAD DOCUMENT WITH CLOUDINARY
+============================================================ */
 const uploadDocument = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name } = req.body;
     const file = req.files?.file;
+    const { name } = req.body;
     const user = req.user;
 
-    if (!file)
+    if (!file) {
       return handlerError(res, 400, "No se ha proporcionado un archivo.");
-
-    const allowedExts = ["pdf", "jpg", "jpeg", "png", "docx", "xlsx"];
-    const fileExt = file.name.split(".").pop().toLowerCase();
-
-    if (!allowedExts.includes(fileExt)) {
-      return handlerError(res, 400, "Extensión de archivo no permitida.");
     }
 
-    // 📤 SUBIR A CLOUDINARY
-    const streamUpload = () =>
+    const allowed = ["pdf", "jpg", "jpeg", "png", "docx", "xlsx"];
+    const ext = file.name.split(".").pop().toLowerCase();
+
+    if (!allowed.includes(ext)) {
+      return handlerError(res, 400, "Extensión no permitida.");
+    }
+
+    // 📤 Subir a Cloudinary usando STREAM
+    const uploadStream = () =>
       new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
-          {
-            folder: `projects/${id}`,
-            resource_type: "auto",
-          },
+          { folder: `projects/${id}`, resource_type: "auto" },
           (error, result) => {
-            if (result) resolve(result);
-            else reject(error);
+            if (error) reject(error);
+            else resolve(result);
           }
         );
+
         streamifier.createReadStream(file.data).pipe(stream);
       });
 
-    const uploadResult = await streamUpload();
+    const uploaded = await uploadStream();
 
     // Guardar en BD
     const updatedProject = await projectService.addProjectDocument(id, {
       name,
-      url: uploadResult.secure_url,
-      type: fileExt,
-      uploadedBy: user?.id,
-      publicId: uploadResult.public_id, // 👈 AHORA SI SE GUARDA
+      type: ext,
+      url: uploaded.secure_url,
+      publicId: uploaded.public_id,
+      uploadedBy: user.id,
     });
 
     return res.status(200).send(updatedProject);
+
   } catch (error) {
     console.error("Error al subir documento:", error);
     return handlerError(res, 500, error.message);
   }
 };
 
-
-/** 📂 Obtener todos los documentos de un proyecto */
+/* ============================================================
+   📄 OBTENER DOCUMENTOS
+============================================================ */
 const getDocuments = async (req, res) => {
   try {
     const { id } = req.params;
@@ -276,51 +294,47 @@ const getDocuments = async (req, res) => {
   }
 };
 
+/* ============================================================
+   🗑️ ELIMINAR DOCUMENTO
+============================================================ */
 const deleteDocument = async (req, res) => {
   try {
     const { id, documentId } = req.params;
 
+    // Obtener proyecto primero
     const project = await projectService.getProjectById(id);
-    if (!project) {
-      return handlerError(res, 404, "Proyecto no encontrado");
-    }
+    if (!project) return handlerError(res, 404, "Proyecto no encontrado");
 
     const doc = project.documents.find(
       (d) => d._id.toString() === documentId
     );
+    if (!doc) return handlerError(res, 404, "Documento no encontrado");
 
-    if (!doc) {
-      return handlerError(res, 404, "Documento no encontrado");
-    }
-
-    // Detectar resource_type según extensión
-    const extension = doc.type?.toLowerCase();
-
-    // 🗑 Eliminar en Cloudinary
+    // Eliminar en Cloudinary
     if (doc.publicId) {
       try {
-        const result = await uploader.destroy(doc.publicId);
-
-        console.log("Cloudinary delete result:", result);
+        await cloudinary.uploader.destroy(doc.publicId);
       } catch (err) {
-        console.warn("⚠️ No se pudo eliminar en Cloudinary:", err.message);
+        console.warn("⚠ Cloudinary delete failed:", err.message);
       }
     }
 
-    // Quitar de la BD
+    // Eliminar de Mongo
     project.documents = project.documents.filter(
       (d) => d._id.toString() !== documentId
     );
     await project.save();
 
-    return res.status(200).send({
-      message: "Documento eliminado correctamente.",
-    });
+    return res.status(200).send({ message: "Documento eliminado correctamente." });
+
   } catch (error) {
-    console.error("Error en deleteDocument:", error);
     return handlerError(res, 500, error.message);
   }
 };
+
+/* ============================================================
+   ✏️ ACTUALIZAR DOCUMENTO
+============================================================ */
 const updateDocument = async (req, res) => {
   try {
     const { id, documentId } = req.params;
@@ -328,40 +342,35 @@ const updateDocument = async (req, res) => {
     const file = req.files?.file;
 
     const updateData = {};
-
     if (name) updateData.name = name;
 
-    // 📁 Si viene archivo, procesarlo
+    // Si viene archivo nuevo, subirlo
     if (file) {
-      const allowedExts = ["pdf", "docx", "xlsx", "jpg", "jpeg", "png"];
+      const allowed = ["pdf", "docx", "xlsx", "jpg", "jpeg", "png"];
       const ext = file.name.split(".").pop().toLowerCase();
 
-      if (!allowedExts.includes(ext)) {
+      if (!allowed.includes(ext)) {
         return handlerError(res, 400, "Extensión no permitida");
       }
 
-      // Subir a Cloudinary
-      const result = await new Promise((resolve, reject) => {
+      const uploaded = await new Promise((resolve, reject) => {
         const stream = cloudinary.uploader.upload_stream(
-          {
-            folder: `projects/${id}`,
-            resource_type: "auto",
-          },
-          (error, uploadResult) => {
-            if (uploadResult) resolve(uploadResult);
-            else reject(error);
+          { folder: `projects/${id}`, resource_type: "auto" },
+          (error, result) => {
+            if (error) reject(error);
+            else resolve(result);
           }
         );
 
         streamifier.createReadStream(file.data).pipe(stream);
       });
 
-      updateData.url = result.secure_url;
+      updateData.url = uploaded.secure_url;
       updateData.type = ext;
-      updateData.publicId = result.public_id;
+      updateData.publicId = uploaded.public_id;
     }
 
-    const updatedDoc = await projectService.updateProjectDocument(
+    const updated = await projectService.updateProjectDocument(
       id,
       documentId,
       updateData
@@ -369,28 +378,44 @@ const updateDocument = async (req, res) => {
 
     return res.status(200).send({
       message: "Documento actualizado correctamente",
-      document: updatedDoc,
+      document: updated,
     });
+
   } catch (error) {
-    console.error("❌ Error en updateDocument:", error);
     return handlerError(res, 500, error.message);
   }
 };
+const changeStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { nextStatus } = req.body;
+    const roles = req.user.roles;
 
+    const result = await projectService.changeStatus(
+      id,
+      roles,
+      nextStatus
+    );
 
+    return res.status(200).send(result);
+
+  } catch (error) {
+    return handlerError(res, 400, error.message);
+  }
+};
 
 module.exports = {
   create,
   getAll,
+  getProjectsForUser,
   getById,
   update,
   remove,
   updateStatus,
   addReview,
-  addDocument,
   uploadDocument,
   getDocuments,
   deleteDocument,
   updateDocument,
-  getProjectsForUser
+  changeStatus
 };
