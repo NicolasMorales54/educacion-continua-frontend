@@ -458,7 +458,7 @@ exports.changeStatus = async (projectId, user, nextStatus) => {
   // 🔐 Validar transición
   const valid = canTransition(role, project.status, nextStatus);
   if (!valid) {
-    throw new Error("No puedes cambiar a ese estado.");
+    throw new Error("No puedes cambiar a ese estado aún.");
   }
 
   // 🛑 Validar campos obligatorios si AVANZA
