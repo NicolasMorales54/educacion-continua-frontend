@@ -449,25 +449,34 @@ exports.updateProjectDocument = async (projectId, documentId, updateData) => {
   return project.documents[index];
 };
 
-exports.changeStatus = async (projectId, user, nextStatus) => {
+exports.changeStatus = async (projectId, roles, nextStatus) => {
   const project = await Project.findById(projectId);
   if (!project) throw new Error("Proyecto no encontrado");
 
-  const role = Array.isArray(user.roles) ? user.roles[0] : user.role;
+  // 🔍 Selección correcta del rol
+  let role = null;
 
-  // 🔐 Validar transición
-  const valid = canTransition(role, project.status, nextStatus);
-  if (!valid) {
-    throw new Error("No puedes cambiar a ese estado aún.");
+  if (Array.isArray(roles)) {
+    if (roles.includes("administrador")) role = "administrador";
+    else if (roles.includes("fries")) role = "fries";
+    else role = roles[0]; // el primero si no es admin ni fries
+  } else {
+    role = roles;
   }
 
-  // 🛑 Validar campos obligatorios si AVANZA
+  const currentStatus = project.status;
+
+  // 🔐 Validar transición
+  const valid = canTransition(role, currentStatus, nextStatus);
+  if (!valid) throw new Error("No puedes cambiar a ese estado.");
+
+  // 🛑 Validar campos obligatorios si avanza
   if (nextStatus !== "en_formulacion") {
     const validationError = validateRequiredFields(project);
     if (validationError) throw new Error(validationError);
   }
 
-  // 🔄 Actualizar estado
+  // Guardar estado
   project.status = nextStatus;
   await project.save();
 

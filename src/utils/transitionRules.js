@@ -27,23 +27,73 @@ function validateRequiredFields(project) {
 
 const transitions = {
   formulador: {
-    en_formulacion: ["en_revision_director"],
+    en_formulacion: ["en_revision_director"]
   },
+
   director_programa: {
-    en_revision_director: ["en_revision_decano", "en_formulacion"],
+    en_revision_director: ["en_revision_decano", "en_formulacion"]
   },
+
   decano: {
-    en_revision_decano: ["en_revision_fries", "en_formulacion"],
+    en_revision_decano: ["en_revision_fries", "en_formulacion"]
   },
+
   fries: {
-    en_revision_fries: ["en_revision_vicerrectoria", "en_formulacion"],
+    en_revision_fries: [
+      "en_revision_fries",      // devolverse
+      "en_revision_director",
+      "en_revision_decano",
+      "en_revision_vicerrectoria",
+      "en_formulacion"
+    ],
   },
+
   vicerrectoria: {
-    en_revision_vicerrectoria: ["aprobado", "rechazado", "en_formulacion"],
+    en_revision_vicerrectoria: ["aprobado", "rechazado", "en_formulacion"]
   },
+
+  administrador: {
+    // administrador puede TODO
+    en_formulacion: [
+      "en_revision_director", "en_revision_decano",
+      "en_revision_fries", "en_revision_vicerrectoria",
+      "aprobado", "rechazado"
+    ],
+    en_revision_director: [
+      "en_formulacion", "en_revision_decano",
+      "en_revision_fries", "en_revision_vicerrectoria",
+      "aprobado", "rechazado"
+    ],
+    en_revision_decano: [
+      "en_formulacion", "en_revision_director",
+      "en_revision_fries", "en_revision_vicerrectoria",
+      "aprobado", "rechazado"
+    ],
+    en_revision_fries: [
+      "en_formulacion", "en_revision_director",
+      "en_revision_decano", "en_revision_vicerrectoria",
+      "aprobado", "rechazado"
+    ],
+    en_revision_vicerrectoria: [
+      "en_formulacion", "en_revision_fries",
+      "aprobado", "rechazado"
+    ]
+  }
 };
 
 exports.canTransition = (role, currentStatus, nextStatus) => {
+  // 🟦 Administrador puede ir a cualquier estado excepto a los inválidos
+  if (role === "administrador") {
+    return true;
+  }
+
+  // 🟧 FRIES: puede todo MENOS aprobar / rechazar
+  if (role === "fries") {
+    if (nextStatus === "aprobado" || nextStatus === "rechazado") return false;
+    return true; 
+  }
+
+  // 🟩 Roles normales → usar matriz de transiciones
   const allowed = transitions[role] || {};
   return allowed[currentStatus]?.includes(nextStatus) || false;
 };

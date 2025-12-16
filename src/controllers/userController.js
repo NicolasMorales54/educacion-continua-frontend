@@ -54,7 +54,7 @@ const register = async (req, res) => {
     ];
 
     data.name = nameParts.filter(Boolean).join(" ");
-
+  console.log('llega');
     const created = await userService.registerUser(data);
 
     if (!created || typeof created === "string") {

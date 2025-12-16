@@ -20,7 +20,7 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 exports.registerUser = async (data) => {
   try {
     const { email, codigo, dni, password } = data;
-
+    console.log('llega al service')
     const existingUser = await User.findOne({
       delete: false,
       $or: [{ email }, { codigo }, { dni }],

@@ -390,7 +390,7 @@ const changeStatus = async (req, res) => {
     const { id } = req.params;
     const { nextStatus } = req.body;
     const roles = req.user.roles;
-
+    
     const result = await projectService.changeStatus(
       id,
       roles,
@@ -400,7 +400,7 @@ const changeStatus = async (req, res) => {
     return res.status(200).send(result);
 
   } catch (error) {
-    return handlerError(res, 400, error.message);
+    return handlerError(res, 500, error.message);
   }
 };
 
