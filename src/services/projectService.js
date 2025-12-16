@@ -1,6 +1,7 @@
 const Project = require("../models/Project");
 const ProjectEntity = require("../models/ProjectEntity");
-const Faculty = require("../models/Faculty"); 
+const Faculty = require("../models/Faculty");
+const Program = require("../models/Program"); 
 const Entity = require("../models/Entity");
 const Comment = require("../models/Comment");
 const { errorsConstants } = require("../constants/errors.constant");
