@@ -11,7 +11,7 @@ const { ref } = require("process");
 const { canTransition, validateRequiredFields } = require("../utils/transitionRules");
 
 /** 🧩 Crear proyecto con entidades vinculadas */
-
+ 
 exports.createProject = async (payload, user) => {
 
 
@@ -22,9 +22,9 @@ exports.createProject = async (payload, user) => {
 
   const projectYear = year || new Date().getFullYear();
 
-  // Buscar último proyecto del año actual que empiece por EXT
+  // Buscar último proyecto del año actual que empiece por EXT + Año
   const lastProject = await Project.find({
-    code: { $regex: `^EXT\\d+${projectYear}$` }
+    code: { $regex: `^EXT${projectYear}\\d+$` }
   })
     .sort({ createdAt: -1 })
     .limit(1)
@@ -33,10 +33,10 @@ exports.createProject = async (payload, user) => {
   let nextNumber = 1;
 
   if (lastProject.length > 0) {
-    const lastCode = lastProject[0].code; // Ej: EXT12025
+    const lastCode = lastProject[0].code; // Ej: EXT2026001
 
-    // Regex correcta usando constructor porque usamos interpolación
-    const regex = new RegExp(`^EXT(\\d+)${projectYear}$`);
+    // Regex correcta usando constructor
+    const regex = new RegExp(`^EXT${projectYear}(\\d+)$`);
     const match = lastCode.match(regex);
 
     if (match && match[1]) {
@@ -45,7 +45,8 @@ exports.createProject = async (payload, user) => {
   }
 
   // Construcción del nuevo código
-  const generatedCode = `EXT${nextNumber}${projectYear}`;
+  const generatedSequence = String(nextNumber).padStart(3, "0");
+  const generatedCode = `EXT${projectYear}${generatedSequence}`;
 
   // Crear proyecto
   const newProject = new Project({

@@ -10,7 +10,8 @@ class Database {
             console.log('database connected');
         } catch (err) {
             console.log(MONGODB_URI);
-            console.error('database not connected');
+            console.error('database not connected', err.message);
+            // console.error(err); // if needed you can uncomment this
         }
     }
 
